@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'self' https://0sb7eb48mj.execute-api.us-east-1.amazonaws.com; base-uri 'none'; form-action 'none'">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#000000">
+    <title>Light Control</title>
+    <link rel="icon" href="data:,">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" type="module"></script>
+</head>
+<body>
+<header class="top">
+    <div class="elbow" aria-hidden="true"></div>
+    <div class="top__bar"><h1>Light Control</h1></div>
+</header>
+<div class="frame">
+    <div class="rail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <main>
+        <form id="login" hidden>
+            <h2>Identify yourself</h2>
+            <label>Name <input id="user" autocomplete="username" autocapitalize="none" required></label>
+            <label>Access code <input id="password" type="password" autocomplete="current-password" required></label>
+            <p id="login-hint" class="hint" hidden>Use the email and password from the Oasis app.</p>
+            <button class="pill orange">Engage</button>
+        </form>
+
+        <div id="bridge" hidden>
+            <section>
+                <h2>Groups</h2>
+                <div id="groups" class="grid"></div>
+            </section>
+            <section>
+                <h2>Lights</h2>
+                <div id="lights" class="grid"></div>
+            </section>
+            <section id="deck">
+                <h2 id="target" aria-live="polite">Choose a light</h2>
+                <fieldset id="controls" disabled>
+                    <legend class="sr">Controls for the chosen lights</legend>
+                    <div class="row">
+                        <button type="button" class="pill orange" data-power="on">On</button>
+                        <button type="button" class="pill red" data-power="off">Off</button>
+                    </div>
+                    <label>Brightness <output id="brightness-out">50%</output>
+                        <input id="brightness" type="range" min="1" max="100" value="50"></label>
+                    <label>White <output id="white-out">2700 K</output>
+                        <input id="white" type="range" min="1000" max="4000" step="100" value="2700"></label>
+                    <div class="label" id="color-label">Color</div>
+                    <div id="swatches" class="swatches" role="group" aria-labelledby="color-label"></div>
+                    <div class="row">
+                        <input id="color" type="color" value="#ff0080" aria-label="Pick any color">
+                        <button type="button" id="send-color" class="pill violet">Use this color</button>
+                    </div>
+                </fieldset>
+                <form id="group-form" class="row">
+                    <input id="group-name" maxlength="40" placeholder="Group name" aria-label="Group name" required>
+                    <button class="pill blue">Save group</button>
+                </form>
+            </section>
+            <div class="row foot">
+                <button type="button" id="refresh" class="pill blue">Refresh</button>
+                <button type="button" id="logout" class="pill violet">Sign out</button>
+            </div>
+        </div>
+        <p id="message" role="status" aria-live="polite"></p>
+    </main>
+</div>
+<noscript>Light Control needs JavaScript.</noscript>
+</body>
+</html>

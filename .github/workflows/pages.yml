@@ -1,0 +1,29 @@
+name: Publish the page
+# Runs only when you press "Run workflow" in the Actions tab.
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test tests/*.mjs
+      - run: node tools/build.mjs
+        env:
+          APP_USER: ${{ secrets.APP_USER }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          APP_USER_2: ${{ secrets.APP_USER_2 }}
+          APP_PASSWORD_2: ${{ secrets.APP_PASSWORD_2 }}
+          OASIS_EMAIL: ${{ secrets.OASIS_EMAIL }}
+          OASIS_PASSWORD: ${{ secrets.OASIS_PASSWORD }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
