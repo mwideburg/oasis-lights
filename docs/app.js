@@ -1,8 +1,8 @@
-import { Demo, Oasis, SignedOut, change, signIn } from './oasis.js';
+import { Demo, Oasis, SignedOut, change, look, signIn } from './oasis.js';
 import { unlock } from './vault.js';
+import { makeWheel } from './wheel.js';
 
 const $ = id => document.getElementById(id);
-const COLORS = { Red: '#ff0000', Orange: '#ff7a00', Gold: '#ffc400', Green: '#00ff40', Teal: '#00ffc8', Blue: '#0040ff', Violet: '#8000ff', Pink: '#ff0080' };
 const DEMO = new URLSearchParams(location.search).has('demo');
 const PREFIX = DEMO ? 'lights-demo-' : 'lights-';
 
@@ -10,7 +10,7 @@ const PREFIX = DEMO ? 'lights-demo-' : 'lights-';
 const load = (key, otherwise) => JSON.parse(localStorage.getItem(PREFIX + key)) ?? otherwise;
 const keep = (key, value) => localStorage.setItem(PREFIX + key, JSON.stringify(value));
 
-let home = null, lights = [], groups = load('groups', []), colors = load('colors', {}), chosen = new Set(), busy = false;
+let home = null, lights = [], groups = load('groups', []), colors = load('colors', {}), chosen = new Set(), jobs = [], working = false, held = false;
 
 function say(text, bad) {
     $('message').textContent = text;
@@ -25,32 +25,39 @@ function showLogin() {
     lights = []; chosen.clear();
     $('bridge').hidden = true;
     $('login').hidden = false;
+    jobs = [];
 }
 
-// One request at a time, so quick taps can't arrive out of order.
-async function run(text, work) {
-    if (busy) return;
-    busy = true;
+// One request at a time, so quick changes can't arrive out of order. A change made meanwhile waits its turn,
+// and a newer one with the same `key` takes the place of the one still waiting.
+async function run(text, work, key) {
+    if (key) jobs = jobs.filter(j => j.key !== key);
+    jobs.push({ text, work, key });
+    if (working) return;
+    working = true;
     document.body.classList.add('busy');
-    say(text);
-    try {
-        const { lights: found, errors = [] } = await work();
-        lights = found;
-        say(errors.join(' · '), errors.length > 0);
-    } catch (e) {
-        if (e instanceof SignedOut) showLogin();
-        say(e.message, true);
+    while (jobs.length) {
+        const job = jobs.shift();
+        say(job.text);
+        try {
+            const { lights: found, errors = [] } = await job.work();
+            lights = found;
+            say(errors.join(' · '), errors.length > 0);
+        } catch (e) {
+            if (e instanceof SignedOut) showLogin();
+            say(e.message, true);
+        }
+        if (home) draw(!jobs.length);
     }
-    busy = false;
+    working = false;
     document.body.classList.remove('busy');
-    if (home) draw();
 }
 
 const set = (ids, action, value) => run('Sending…', async () => {
     const result = await change(home, ids, action, value, colors);
     keep('colors', colors);
     return result;
-});
+}, action + ids);
 
 function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -62,10 +69,11 @@ function el(tag, cls, text) {
 function status(l) {
     if (!l.online) return 'Offline';
     if (!l.power) return 'Off';
-    return `${l.brightness}% · ${colors[l.id] || (l.cct ? l.cct + ' K' : 'on')}`;
+    return `${l.brightness}% · ${l.color || (l.cct ? l.cct + ' K' : 'on')}`;
 }
 
-function draw() {
+/** `sync` also moves the sliders and wheel to what the first chosen light is set to. */
+function draw(sync = true) {
     $('login').hidden = true;
     $('bridge').hidden = false;
     const known = new Set(lights.map(l => l.id));
@@ -77,9 +85,9 @@ function draw() {
         const pick = el('button', 'item__pick', l.name);
         pick.setAttribute('aria-pressed', chosen.has(l.id));
         const info = el('small', '', status(l));
-        if (lit && colors[l.id]) {
+        if (lit && l.color) {
             const dot = el('span', 'dot');
-            dot.style.background = colors[l.id];
+            dot.style.background = l.color;
             info.prepend(dot);
         }
         pick.append(info);
@@ -117,13 +125,18 @@ function draw() {
     const picked = lights.filter(l => chosen.has(l.id));
     $('controls').disabled = !picked.length;
     $('target').textContent = !picked.length ? 'Choose a light' : picked.length === 1 ? picked[0].name : `${picked.length} lights`;
-    if (picked.length) {
+    $('wheel').setAttribute('aria-disabled', !picked.length);
+    if (picked.length && sync && !held && !wheel.busy()) {
         $('brightness').value = picked[0].brightness || 50;
         $('white').value = picked[0].cct || 2700;
-        if (colors[picked[0].id]) $('color').value = colors[picked[0].id];
+        wheel.set(picked[0].color);
+        tint(picked[0].color);
         labels();
     }
 }
+
+// The brightness slider runs from black to the chosen color.
+const tint = color => $('brightness').style.setProperty('--tint', color || '#ffe0b8');
 
 function labels() {
     $('brightness-out').textContent = $('brightness').value + '%';
@@ -136,7 +149,7 @@ function saveGroups(next) {
     draw();
 }
 
-const refresh = () => run('Scanning…', async () => ({ lights: await home.lights() }));
+const refresh = () => run('Scanning…', async () => ({ lights: look(await home.lights(), colors) }));
 
 // With vault.json the login is the one you chose. Without it, the login is your Oasis account.
 async function getVault() {
@@ -160,27 +173,20 @@ $('login').onsubmit = e => {
         keep('session', session);
         connect(session);
         $('password').value = '';
-        return { lights: await home.lights() };
+        return { lights: look(await home.lights(), colors) };
     });
 };
-$('logout').onclick = () => { if (busy) return; showLogin(); say(''); };
+$('logout').onclick = () => { showLogin(); say(''); };
 $('refresh').onclick = refresh;
 document.querySelectorAll('[data-power]').forEach(b => { b.onclick = () => set([...chosen], 'power', b.dataset.power === 'on'); });
-// Sliders send once, when let go.
+// The sliders and the wheel send once, when let go.
 for (const id of ['brightness', 'white']) {
-    $(id).oninput = labels;
-    $(id).onchange = () => set([...chosen], id, Number($(id).value));
+    $(id).oninput = () => { held = true; labels(); };
+    $(id).onchange = () => { held = false; set([...chosen], id, Number($(id).value)); };
 }
-$('send-color').onclick = () => set([...chosen], 'color', $('color').value);
-for (const [name, hex] of Object.entries(COLORS)) {
-    const b = el('button');
-    b.type = 'button';
-    b.style.background = hex;
-    b.title = name;
-    b.setAttribute('aria-label', name);
-    b.onclick = () => set([...chosen], 'color', hex);
-    $('swatches').append(b);
-}
+addEventListener('pointerup', () => { held = false; });
+addEventListener('pointercancel', () => { held = false; });
+const wheel = makeWheel($('wheel'), { moving: tint, chosen: hex => set([...chosen], 'color', hex) });
 $('group-form').onsubmit = e => {
     e.preventDefault();
     if (!chosen.size) return say('Choose the lights for this group first.', true);

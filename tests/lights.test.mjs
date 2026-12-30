@@ -1,8 +1,9 @@
 // Run with: node --test tests/*.mjs   Uses a stand-in for Oasis: never signs in or touches a light.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Demo, Oasis, SignedOut, change, levels, signIn } from '../docs/oasis.js';
+import { Demo, Oasis, SignedOut, change, levels, look, signIn } from '../docs/oasis.js';
 import { unlock } from '../docs/vault.js';
+import { fromHex, toHex } from '../docs/wheel.js';
 import { makeVault, readEnv } from '../tools/build.mjs';
 
 const LONG = 'Zq8-Vw3x_Lk5tRm2pYc7', LONG2 = 'Hn4+Gd9sBf6jXa1eUo0T';
@@ -50,7 +51,31 @@ test('a color wakes the light, brightness follows the color, white clears it', a
     await change(home, ['demo2'], 'brightness', 100, colors, 0);
     assert(home.sent.at(-1)[1]['Light Set'].red > red);
     await change(home, ['demo2'], 'white', 2000, colors, 0);
-    assert.deepEqual([home.sent.at(-1), colors], [['demo2', { Power: true, CCT: 2000 }], {}]);
+    assert.deepEqual([home.sent.at(-1), colors], [['demo2', { Power: true, CCT: 2000, Brightness: 100 }], {}]);
+});
+
+test('brightness holds while Oasis still reports old values', async () => {
+    const home = new Demo(), colors = {}, stale = await home.lights();
+    home.lights = async () => structuredClone(stale);
+    const shown = async now => look(await home.lights(), colors, now)[1];
+    const later = Date.now() + 60000;
+    await change(home, ['demo1'], 'brightness', 25, colors, 0);
+    assert.equal((await shown()).brightness, 25);
+    assert.equal((await shown(later)).brightness, 60);
+    await change(home, ['demo1'], 'color', '#00ff00', colors, 0);
+    await change(home, ['demo1'], 'brightness', 80, colors, 0);
+    assert.deepEqual(Object.keys(home.sent.at(-1)[1]), ['Power', 'Light Set']);
+    assert.deepEqual([(await shown(later)).brightness, (await shown(later)).color], [80, '#00ff00']);
+    const painted = home.sent.at(-1);
+    await change(home, ['demo1'], 'power', false, colors, 0);
+    await change(home, ['demo1'], 'power', true, colors, 0);
+    assert.deepEqual(home.sent.at(-1), painted);
+});
+
+test('the wheel gives the right colors both ways', () => {
+    assert.deepEqual([0, 60, 120, 180, 240, 300].map(h => toHex(h, 1)), ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff']);
+    assert.equal(toHex(200, 0), '#ffffff');
+    for (const hex of ['#ff0080', '#80ff40', '#ffc0a0']) assert.equal(toHex(fromHex(hex).hue, fromHex(hex).strength), hex);
 });
 
 test('one failing light does not stop the rest', async () => {

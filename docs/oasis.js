@@ -113,35 +113,65 @@ function apply(light, v) {
     if ('CCT' in v) light.cct = v.CCT;
 }
 
-/** Changes the chosen lights. `colors` remembers sent colors, because the lights don't report them back. */
+/**
+ * Oasis can report an old value for a while, and doesn't report a custom color or its level at all.
+ * So a light shows what was last sent: for a color as long as it's in use, for the rest until Oasis has caught up.
+ * `colors` holds the sent colors as { hex, level }.
+ */
+const CATCH_UP = 20000;
+const recent = new Map();
+
+export function look(lights, colors, now = Date.now()) {
+    for (const l of lights) {
+        const r = recent.get(l.id);
+        if (r && r.until > now) apply(l, r.values);
+        const c = colors[l.id];
+        l.color = c?.hex;
+        if (c) l.brightness = c.level;
+    }
+    return lights;
+}
+
 export async function change(home, ids, action, value, colors, settle = 2000) {
-    const lights = await home.lights();
+    const lights = look(await home.lights(), colors);
     const errors = [];
     const send = async (l, values) => {
         try {
             await home.send(l, values);
-            apply(l, values);
-            return true;
         } catch (e) {
             if (e instanceof SignedOut) throw e;
             errors.push(`${l.name}: ${e.message}`);
             return false;
         }
+        apply(l, values);
+        const { 'Light Set': _, ...plain } = values;
+        const old = recent.get(l.id);
+        recent.set(l.id, { values: { ...(old?.until > Date.now() && old.values), ...plain }, until: Date.now() + CATCH_UP });
+        return true;
+    };
+    const paint = async (l, hex, level) => {
+        if (await send(l, { Power: true, 'Light Set': levels(hex, level) })) colors[l.id] = { hex, level };
     };
     let chosen = lights.filter(l => ids.includes(l.id));
     if (action === 'white' || action === 'color') {   // an off or fully dimmed light may not show it, so turn it on first
         const asleep = chosen.filter(l => !l.power || !l.brightness);
         for (const l of asleep) {
-            if (!await send(l, { Power: true, Brightness: l.brightness || 50 })) chosen = chosen.filter(x => x !== l);
+            l.brightness ||= 50;
+            if (!await send(l, { Power: true, Brightness: l.brightness })) chosen = chosen.filter(x => x !== l);
         }
         if (asleep.length) await new Promise(r => setTimeout(r, settle));
     }
-    const paint = (l, hex, level) => send(l, { Power: true, 'Light Set': levels(hex, level) });
     for (const l of chosen) {
-        if (action === 'power') await send(l, { Power: value });
-        else if (action === 'white') { if (await send(l, { Power: true, CCT: value })) delete colors[l.id]; }
-        else if (action === 'color') { if (await paint(l, value, l.brightness)) colors[l.id] = value; }
-        else if (await send(l, { Power: true, Brightness: value }) && colors[l.id]) await paint(l, colors[l.id], value);   // color levels carry the brightness
+        const c = colors[l.id];
+        if (action === 'color') await paint(l, value, l.brightness);
+        else if (action === 'white') {
+            // The level belonged to the color, so carry it over to white.
+            if (await send(l, { Power: true, CCT: value, ...(c && { Brightness: c.level }) })) delete colors[l.id];
+        }
+        // In color mode the color carries the brightness. Sending Brightness as well could switch the light to white.
+        else if (action === 'brightness') await (c ? paint(l, c.hex, value) : send(l, { Power: true, Brightness: value }));
+        else if (value && c) await paint(l, c.hex, c.level);
+        else await send(l, { Power: value });
     }
-    return { lights, errors };
+    return { lights: look(lights, colors), errors };
 }

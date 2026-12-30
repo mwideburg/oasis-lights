@@ -44,19 +44,19 @@
                 <h2 id="target" aria-live="polite">Choose a light</h2>
                 <fieldset id="controls" disabled>
                     <legend class="sr">Controls for the chosen lights</legend>
-                    <div class="row">
-                        <button type="button" class="pill orange" data-power="on">On</button>
-                        <button type="button" class="pill red" data-power="off">Off</button>
+                    <div id="wheel" class="wheel" role="slider" tabindex="0" aria-label="Color" aria-valuemin="0" aria-valuemax="359" aria-describedby="wheel-help">
+                        <span class="wheel__knob" hidden></span>
                     </div>
-                    <label>Brightness <output id="brightness-out">50%</output>
-                        <input id="brightness" type="range" min="1" max="100" value="50"></label>
-                    <label>White <output id="white-out">2700 K</output>
-                        <input id="white" type="range" min="1000" max="4000" step="100" value="2700"></label>
-                    <div class="label" id="color-label">Color</div>
-                    <div id="swatches" class="swatches" role="group" aria-labelledby="color-label"></div>
-                    <div class="row">
-                        <input id="color" type="color" value="#ff0080" aria-label="Pick any color">
-                        <button type="button" id="send-color" class="pill violet">Use this color</button>
+                    <p id="wheel-help" class="sr">Left and right arrows change the hue, up and down change how strong the color is.</p>
+                    <div class="dials">
+                        <label>Brightness <output id="brightness-out">50%</output>
+                            <input id="brightness" type="range" min="1" max="100" value="50"></label>
+                        <label>White <output id="white-out">2700 K</output>
+                            <input id="white" type="range" min="1000" max="4000" step="100" value="2700"></label>
+                        <div class="row">
+                            <button type="button" class="pill orange" data-power="on">On</button>
+                            <button type="button" class="pill red" data-power="off">Off</button>
+                        </div>
                     </div>
                 </fieldset>
                 <form id="group-form" class="row">
