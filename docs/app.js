@@ -1,5 +1,6 @@
 import { Demo, Oasis, SignedOut, change, look, signIn } from './oasis.js';
 import { unlock } from './vault.js';
+import { makePresets } from './presets.js';
 import { makeWheel } from './wheel.js';
 
 const $ = id => document.getElementById(id);
@@ -187,6 +188,17 @@ for (const id of ['brightness', 'white']) {
 addEventListener('pointerup', () => { held = false; });
 addEventListener('pointercancel', () => { held = false; });
 const wheel = makeWheel($('wheel'), { moving: tint, chosen: hex => set([...chosen], 'color', hex) });
+makePresets({
+    builtIn: $('presets'), own: $('own-presets'), form: $('preset-form'), input: $('preset-name'), key: PREFIX + 'presets', say,
+    use(p) {
+        set([...chosen], p.color ? 'color' : 'white', p.color || p.white);
+        if (p.level) set([...chosen], 'brightness', p.level);
+    },
+    current() {
+        const l = lights.find(l => chosen.has(l.id) && l.power && l.online);
+        return l && { ...(l.color ? { color: l.color } : { white: l.cct || 2700 }), level: l.brightness || 50 };
+    },
+});
 $('group-form').onsubmit = e => {
     e.preventDefault();
     if (!chosen.size) return say('Choose the lights for this group first.', true);

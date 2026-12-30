@@ -28,5 +28,6 @@ For your own login, copy `.env.example` to `.env`, fill it in, run `node tools/b
 ## Good to know
 
 - You stay signed in on each phone or computer until you sign out. That sign-in is stored in the browser, where other pages on the same `github.io` address could read it.
-- Groups and the last color sent are saved per browser, so two phones don't share them. The lights don't report custom colors back.
+- Groups, your own presets and the last color sent are saved per browser, so two phones don't share them. The lights don't report custom colors back.
+- The six white presets copy the ones in the Oasis app, which are fixed there. Saved presets exist only in this page.
 - The color format comes from https://github.com/ljohn2/RGB-for-oasis

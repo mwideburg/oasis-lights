@@ -58,6 +58,15 @@
                             <button type="button" class="pill red" data-power="off">Off</button>
                         </div>
                     </div>
+                    <div class="presets">
+                        <h2>Presets</h2>
+                        <div id="presets" class="preset-grid"></div>
+                        <div id="own-presets" class="preset-grid preset-grid--own"></div>
+                        <form id="preset-form" class="row">
+                            <input id="preset-name" maxlength="24" placeholder="Name this look" aria-label="Preset name" required>
+                            <button class="pill violet">Save preset</button>
+                        </form>
+                    </div>
                 </fieldset>
                 <form id="group-form" class="row">
                     <input id="group-name" maxlength="40" placeholder="Group name" aria-label="Group name" required>
